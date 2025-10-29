@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cliente de Prueba WebSocket - Sistema Turistico</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 20px;
+        min-height: 100vh;
+      }
+      .container {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+      .card {
+        background: white;
+        border-radius: 10px;
+        padding: 25px;
+        margin-bottom: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      }
+      h1 {
+        color: #333;
+        margin-bottom: 10px;
+        font-size: 28px;
+      }
+      .status {
+        padding: 10px 15px;
+        border-radius: 5px;
+        margin: 15px 0;
+        font-weight: bold;
+      }
+      .status.connected {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      .status.disconnected {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 20px 0;
+      }
+      input,
+      select {
+        padding: 10px;
+        border: 2px solid #e0e0e0;
+        border-radius: 5px;
+        font-size: 14px;
+        width: 100%;
+      }
+      input:focus,
+      select:focus {
+        outline: none;
+        border-color: #667eea;
+      }
+      button {
+        padding: 12px 20px;
+        background: #667eea;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: bold;
+        transition: background 0.3s;
+        width: 100%;
+      }
+      button:hover {
+        background: #5568d3;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      .notification {
+        background: #f8f9fa;
+        border-left: 4px solid #667eea;
+        padding: 15px;
+        margin: 10px 0;
+        border-radius: 5px;
+        animation: slideIn 0.3s ease-out;
+      }
+      @keyframes slideIn {
+        from {
+          transform: translateX(-20px);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+      .notification-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .notification-title {
+        font-weight: bold;
+        color: #333;
+        font-size: 16px;
+      }
+      .notification-type {
+        background: #667eea;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        text-transform: uppercase;
+      }
+      .notification-message {
+        color: #666;
+        margin: 5px 0;
+        line-height: 1.5;
+      }
+      .notification-time {
+        color: #999;
+        font-size: 12px;
+      }
+      .notification-data {
+        background: #e9ecef;
+        padding: 10px;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-size: 13px;
+        font-family: 'Courier New', monospace;
+        max-height: 150px;
+        overflow-y: auto;
+      }
+      #notifications {
+        max-height: 500px;
+        overflow-y: auto;
+      }
+      .test-buttons {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .test-button {
+        background: #28a745;
+      }
+      .test-button:hover {
+        background: #218838;
+      }
+      .clear-button {
+        background: #dc3545;
+      }
+      .clear-button:hover {
+        background: #c82333;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 8px;
+        background: #667eea;
+        border-radius: 12px;
+        font-size: 12px;
+        margin-left: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>Cliente de Prueba WebSocket</h1>
+        <p style="color: #666; margin-top: 5px">
+          Sistema de Notificaciones en Tiempo Real - Aplicacion Turistica
+        </p>
+
+        <div id="status" class="status disconnected">Desconectado</div>
+
+        <div class="controls">
+          <input
+            type="text"
+            id="userId"
+            placeholder="ID de Usuario (ej: user-123)"
+            value="test-user-123"
+          />
+          <select id="userType">
+            <option value="turista">Turista</option>
+            <option value="administrador">Administrador</option>
+            <option value="propietario">Propietario</option>
+            <option value="guia-cultural">Guia Cultural</option>
+          </select>
+        </div>
+
+        <button onclick="connect()">Conectar al Servidor</button>
+        <button
+          onclick="disconnect()"
+          style="background: #6c757d; margin-top: 10px"
+        >
+          Desconectar
+        </button>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-bottom: 15px">
+          Pruebas de Notificaciones
+          <span class="badge" id="notificationCount">0</span>
+        </h2>
+
+        <div class="test-buttons">
+          <button class="test-button" onclick="testNewReview()">
+            Nueva Resena
+          </button>
+          <button class="test-button" onclick="testServiceUpdate()">
+            Actualizar Servicio
+          </button>
+          <button class="test-button" onclick="testPriceAlert()">
+            Alerta de Precio
+          </button>
+          <button class="test-button" onclick="testSystemMessage()">
+            Mensaje Sistema
+          </button>
+          <button class="test-button" onclick="testRecommendation()">
+            Recomendacion
+          </button>
+          <button class="test-button" onclick="testGlobalNotification()">
+            Notificacion Global
+          </button>
+        </div>
+
+        <button
+          class="clear-button"
+          onclick="clearNotifications()"
+          style="margin-top: 15px"
+        >
+          Limpiar Notificaciones
+        </button>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-bottom: 15px">Notificaciones Recibidas</h2>
+        <div id="notifications">
+          <p style="color: #999; text-align: center; padding: 20px">
+            No hay notificaciones aun...
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let socket = null;
+      let notificationCount = 0;
+
+      function connect() {
+        const userId = document.getElementById('userId').value;
+        const userType = document.getElementById('userType').value;
+
+        if (!userId) {
+          alert('Por favor ingresa un ID de usuario');
+          return;
+        }
+
+        socket = io('http://localhost:3001', {
+          query: { userId, userType },
+        });
+
+        socket.on('connect', () => {
+          console.log('Conectado al servidor');
+          updateStatus(true);
+        });
+
+        socket.on('disconnect', () => {
+          console.log('Desconectado del servidor');
+          updateStatus(false);
+        });
+
+        socket.on('notification', (data) => {
+          console.log('Notificacion recibida:', data);
+          displayNotification(data);
+        });
+
+        socket.on('connect_error', (error) => {
+          console.error('Error de conexion:', error);
+          alert(
+            'Error al conectar. Esta el servidor corriendo en el puerto 3001?',
+          );
+        });
+      }
+
+      function disconnect() {
+        if (socket) {
+          socket.disconnect();
+          socket = null;
+        }
+      }
+
+      function updateStatus(connected) {
+        const statusEl = document.getElementById('status');
+        if (connected) {
+          statusEl.className = 'status connected';
+          statusEl.textContent = 'Conectado al servidor';
+        } else {
+          statusEl.className = 'status disconnected';
+          statusEl.textContent = 'Desconectado';
+        }
+      }
+
+      function displayNotification(data) {
+        notificationCount++;
+        document.getElementById('notificationCount').textContent =
+          notificationCount;
+
+        const container = document.getElementById('notifications');
+
+        if (notificationCount === 1) {
+          container.innerHTML = '';
+        }
+
+        const notifEl = document.createElement('div');
+        notifEl.className = 'notification';
+
+        const time = new Date(data.timestamp).toLocaleTimeString('es-ES');
+
+        notifEl.innerHTML = `
+        <div class="notification-header">
+          <span class="notification-title">${data.title}</span>
+          <span class="notification-type">${data.type}</span>
+        </div>
+        <div class="notification-message">${data.message}</div>
+        <div class="notification-time">${time}</div>
+        ${data.data ? `<div class="notification-data">${JSON.stringify(data.data, null, 2)}</div>` : ''}
+      `;
+
+        container.insertBefore(notifEl, container.firstChild);
+      }
+
+      function clearNotifications() {
+        document.getElementById('notifications').innerHTML = `
+        <p style="color: #999; text-align: center; padding: 20px;">No hay notificaciones aun...</p>
+      `;
+        notificationCount = 0;
+        document.getElementById('notificationCount').textContent = '0';
+      }
+
+      async function testNewReview() {
+        try {
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/new-review',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                autor: 'Juan Perez',
+                destino: 'Hotel Paradise',
+                calificacion: 5,
+                mensaje: 'Excelente servicio y ubicacion perfecta',
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+          alert('Error al enviar. Esta el servidor corriendo?');
+        }
+      }
+
+      async function testServiceUpdate() {
+        try {
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/service-update',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                servicioId: 'serv-456',
+                tipo: 'Transporte',
+                descripcion: 'Nuevos horarios disponibles para tours',
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+        }
+      }
+
+      async function testPriceAlert() {
+        try {
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/price-alert',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                servicioNombre: 'Tour Centro Historico',
+                precioAnterior: 50,
+                precioNuevo: 35,
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+        }
+      }
+
+      async function testSystemMessage() {
+        try {
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/system-message',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: 'Mantenimiento programado para el 30/10/2025',
+                targetRole: document.getElementById('userType').value,
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+        }
+      }
+
+      async function testRecommendation() {
+        try {
+          const userId = document.getElementById('userId').value;
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/recommendation',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userId: userId,
+                recommendation: {
+                  lugares: [
+                    'Museo Nacional',
+                    'Parque Central',
+                    'Teatro Principal',
+                  ],
+                  restaurantes: ['La Costa', 'El Buen Sabor'],
+                },
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+        }
+      }
+
+      async function testGlobalNotification() {
+        try {
+          const response = await fetch(
+            'http://localhost:3001/api/notifications/send-global',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                notification: {
+                  type: 'system_message',
+                  title: 'Anuncio Importante',
+                  message:
+                    'Nueva funcionalidad disponible: Chat en tiempo real con guias turisticos',
+                },
+              }),
+            },
+          );
+          const result = await response.json();
+          console.log('Respuesta:', result);
+        } catch (error) {
+          console.error('Error:', error);
+        }
+      }
+
+      window.addEventListener('load', () => {
+        console.log('Cliente de prueba cargado');
+      });
+    </script>
+  </body>
+</html>
